@@ -87,3 +87,13 @@ test('Cascade filter respects brand, family and missing prices',()=>{
  assert.ok(!E.cascadeFilterAllowed({budget:5000}));
  assert.ok(E.cascadeFilterAllowed({budget:5000,includeUnknown:true}));
 });
+
+test('checkbox selections use OR within a group and AND across groups',()=>{
+ const rows=[{manufacturer:'A',family:'In-line'},{manufacturer:'B',family:'In-line'},{manufacturer:'B',family:'End suction close-coupled'},{manufacturer:'C',family:'Submersible turbine'},{manufacturer:'C',family:'In-line'}];
+ const r=E.filterCatalog(rows,{brands:['A','B'],types:['In-line centrifugal','End-suction centrifugal']});
+ assert.equal(r.eligible.length,3);assert.ok(r.eligible.every(p=>p.manufacturer!=='C'));
+ assert.equal(E.filterCatalog(rows,{brands:[],types:[]}).eligible.length,5);
+ assert.equal(E.filterCatalog(rows,{brands:['B','C'],types:['Submersible turbine']}).eligible.length,1);
+ assert.ok(E.cascadeFilterAllowed({brands:['Pedrollo','Cascade Pump'],types:['In-line centrifugal',E.CASCADE_TYPE]}));
+ assert.ok(!E.cascadeFilterAllowed({brands:['Pedrollo','Cascade Pump'],types:['In-line centrifugal']}));
+});

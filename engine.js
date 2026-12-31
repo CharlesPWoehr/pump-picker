@@ -180,7 +180,8 @@ function knownPrice(p){return finite(p.price)&&p.price>=0}
 function filterCatalog(catalog,f={}){
  const budget=f.budget??null;
  assert(budget===null||finite(budget)&&budget>=0,'Enter a nonnegative purchase budget or leave it blank.');
- const scope=catalog.filter(p=>(!f.type||pumpType(p)===f.type)&&(!f.brand||p.manufacturer.trim().toLowerCase()===f.brand.trim().toLowerCase()));
+ const {types,brands}=filterSets(f);
+ const scope=catalog.filter(p=>(!types.size||types.has(pumpType(p)))&&(!brands.size||brands.has(p.manufacturer.trim().toLowerCase())));
  let eligible=[],unknown=0,over=0,priced=0;
  for(const p of scope){
   if(knownPrice(p)){priced++;if(budget!==null&&p.price>budget){over++;continue}}
@@ -189,8 +190,13 @@ function filterCatalog(catalog,f={}){
  }
  return {eligible,scopeCount:scope.length,unknown,over,priced,total:catalog.length,budget};
 }
+function filterSets(f){
+ const vals=(many,one)=>(Array.isArray(many)?many:one?[one]:[]).filter(x=>typeof x==='string'&&x.trim());
+ return {types:new Set(vals(f.types,f.type)),brands:new Set(vals(f.brands,f.brand).map(x=>x.trim().toLowerCase()))};
+}
 function cascadeFilterAllowed(f={}){
- return (!f.type||f.type===CASCADE_TYPE)&&(!f.brand||f.brand.toLowerCase()===CASCADE_BRAND.toLowerCase())&&(f.budget==null||f.includeUnknown);
+ const {types,brands}=filterSets(f);
+ return (!types.size||types.has(CASCADE_TYPE))&&(!brands.size||brands.has(CASCADE_BRAND.toLowerCase()))&&(f.budget==null||f.includeUnknown);
 }
 function rank(catalog,s){
  const all=catalog.map(p=>evaluate(p,s));
