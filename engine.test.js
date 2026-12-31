@@ -121,3 +121,13 @@ test('BEP proximity uses explicit manufacturer-sourced curve data only',()=>{
  assert.deepEqual(P.bepProximity(documented,9),{flow:10,percent:90});
  assert.equal(P.bepProximity({...documented,bepQ:1000},9),null);
 });
+
+test('manufacturer images only match documented curve product series, not arbitrary models',()=>{
+ assert.equal(P.pumpSeriesImage(pump).series,'Pedrollo F4');
+ assert.equal(P.pumpSeriesImage({kind:'curve',manufacturer:'EBARA',model:'CDXM 70/076'}).series,'EBARA CDX(L)');
+ assert.equal(P.pumpSeriesImage({kind:'curve',manufacturer:'EBARA',model:'2CDX 200/406R'}).series,'EBARA 2CDX(L)');
+ assert.equal(P.pumpSeriesImage({...pump,kind:'bep'}),null);
+ assert.equal(P.pumpSeriesImage({...pump,model:'F4-INOX'}),null);
+ assert.equal(P.pumpSeriesImage({kind:'curve',manufacturer:'Other',model:'F4-40/200B'}),null);
+ assert.equal(P.pumpSeriesImage({kind:'curve',manufacturer:'Cascade Pump',model:'20MF-CD4'}),null);
+});

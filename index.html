@@ -158,6 +158,16 @@ footer{font-size:.88rem;color:var(--muted);padding:17px 0}
 .chart-legend .operating-key{width:9px;height:9px;transform:rotate(45deg);background:#ad641d}
 .chart-caption{display:grid;gap:4px;border-top:1px solid var(--line);padding:8px 4px 2px;margin-top:9px;font-size:.91rem;line-height:1.35;color:var(--muted)}
 @media(max-width:760px){.candidate-body .spec-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.candidate-body .spec-grid .metric strong{font-size:1.38rem}.assessment-list{display:grid}}
+
+/* Optional, source-linked manufacturer series thumbnail beside the model. */
+.candidate-top:has(.candidate-photo){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:16px}
+.candidate-top:has(.candidate-photo)>div:first-child{align-self:center}
+.candidate-photo{margin:0;text-align:center;max-width:160px;justify-self:center}
+.candidate-photo a{display:block;background:#fff;line-height:0;border:1px solid #b7c2c7}
+.candidate-photo img{display:block;width:146px;height:90px;object-fit:contain;background:#fff}
+.candidate-photo figcaption{font-size:.76rem;line-height:1.25;color:var(--muted);margin-top:3px}
+.candidate-photo .image-fallback{display:block;line-height:1.25;font-size:.8rem;padding:10px}
+@media(max-width:650px){.candidate-top:has(.candidate-photo){grid-template-columns:minmax(0,1fr) 112px;gap:8px}.candidate-top:has(.candidate-photo)>.badge{grid-column:1;justify-self:start;grid-row:2}.candidate-photo{grid-column:2;grid-row:1/span 2;max-width:112px}.candidate-photo img{width:110px;height:78px}}
 </style></head>
 <body>
 <header class="top"><div class="brand"><div class="mark"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><circle cx="17" cy="20" r="10" stroke="currentColor" stroke-width="2.5"/><path d="M17 10V3h12v7h-6v6M3 20h4m10-6 4 6-4 6-4-6zM8 31h19" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg></div><div><strong>PumpPicker</strong><small>HYDRAULIC SELECTION WORKSPACE</small></div></div><div class="top-actions"><button class="ghost" id="guide-open">How it works</button><button class="ghost" id="catalog-open">Catalog & sources <span class="count" id="top-count">0</span></button></div></header>
@@ -649,7 +659,23 @@ function bepProximity(p,q){
 function conciseOperatingNotes(notes){
  return notes.map(n=>n.startsWith('A control valve or vendor-approved')?'Flow control or a vendor-approved speed/trim change is needed to hold design flow. Energy estimate uses pump head.':n.startsWith('Estimated unthrottled operating point:')?n+' See performance graph.':n.startsWith('Screening uses added 0.4 m')?'Plot-reading allowances: +0.4 m NPSH and +8% shaft power; not guaranteed bounds.':n);
 }
-if(typeof module!=='undefined')module.exports={rankReason,predictedOperatingPoint,bepProximity,conciseOperatingNotes};
+// Published manufacturer series images, linked from official product pages.
+// These are not photographs of a verified exact motor/impeller configuration.
+function pumpSeriesImage(p){
+ if(!p||p.kind!=='curve'||typeof p.model!=='string')return null;
+ const manufacturer=String(p.manufacturer).trim().toLowerCase();
+ if(manufacturer==='pedrollo'&&/^F4-\d+\/\d+[A-Z]*$/i.test(p.model)){
+  return {series:'Pedrollo F4',image:'https://www.pedrollo.com/wp-content/uploads/products/F4-600x600.webp',source:'https://www.pedrollo.com/en/product/surface/standardized-centrifugal/en-733-standardised-centrifugal-pumps/f4/'};
+ }
+ if(manufacturer==='ebara'&&/^2CDXM?\s+\d+\/\d+[A-Z]*$/i.test(p.model)){
+  return {series:'EBARA 2CDX(L)',image:'https://www.ebara.com/content/dam/ebara/local-sites/eusa/common/producto/spanish/2CDXL.png',source:'https://www.ebara.com/eusa/uy-es/productos/2cdxl/'};
+ }
+ if(manufacturer==='ebara'&&/^CDXM?\s+\d+\/\d+[A-Z]*$/i.test(p.model)){
+  return {series:'EBARA CDX(L)',image:'https://www.ebara.com/content/dam/ebara/local-sites/ebco/common/product-detail/spanish/CDXL.jpg',source:'https://www.ebara.com/ebco/co-es/productos/bomba-centrifuga-cdx/'};
+ }
+ return null;
+}
+if(typeof module!=='undefined')module.exports={rankReason,predictedOperatingPoint,bepProximity,conciseOperatingNotes,pumpSeriesImage};
 </script><script>const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(v,d=2)=>finite(v)?Number(v.toFixed(d)).toLocaleString('en-US',{maximumFractionDigits:d}):'Not known';
@@ -768,11 +794,16 @@ function chart(result,s){
  const info='<div class="chart-caption"><div><b>Target duty:</b> '+fmt(s.q)+' m³/h at '+fmt(s.H)+' m</div><div><b>Pump head at design flow:</b> '+(result.h==null?'Unknown':fmt(result.h)+' m')+'</div><div><b>Predicted unthrottled operating point:</b> '+(op?fmt(op.q)+' m³/h at '+fmt(op.h)+' m (pump/system intersection; not a measured operating point)':sys.length?'No unique stable intersection within the published curve.':'Unavailable from a single duty point; enter piping data to calculate a system curve.')+'</div></div>';
  return '<div class="chart">'+svg+legend+info+'</div>';
 }
+function pumpImage(p){
+ const photo=pumpSeriesImage(p);
+ if(!photo)return '';
+ return '<figure class="candidate-photo"><a href="'+esc(photo.source)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(photo.image)+'" alt="'+esc(photo.series)+' manufacturer series image" width="150" height="100" decoding="async" onerror="this.hidden=true;this.parentElement.querySelector(\'span\').hidden=false"><span class="image-fallback" hidden>View manufacturer image ↗</span></a><figcaption>Series image · '+esc(photo.series)+'<br>Exact configuration may differ.</figcaption></figure>';
+}
 function candidate(r,s,index,f,candidates){
  const p=r.p,primary=index===0?(r.status==='checked'?'TOP RANKED CANDIDATE':'LEADING CONDITIONAL CANDIDATE'):'ALTERNATIVE CONFIGURATION',bep=bepProximity(p,s.q);
  const approx=p.graphRead?'≈ ':'',unknown='Not documented';
  const price=knownPrice(p)?money(p.price):'Request quote',flow=fmt(s.q)+' m³/h';
- let markup='<article class="candidate"><div class="candidate-top"><div><div class="kicker">'+primary+'</div><div class="candidate-title">'+esc(p.manufacturer)+' '+esc(p.model)+'</div><div class="candidate-sub">'+esc(p.family||'Centrifugal pump')+(p.region?' · '+esc(p.region):'')+' · '+esc(p.rpm?fmt(p.rpm,0)+' rpm':'Speed not stated')+'</div></div>'+tag(r.status)+'</div><div class="candidate-body"><div class="metrics spec-grid">'+metric('Design flow',flow,fmt(s.q/GPM_M3H,1)+' US gpm')+metric('Head at duty',r.h==null?unknown:fmt(r.h,2)+' m',r.excess==null?'':pct(r.excess)+' excess')+metric('Pump efficiency',r.eta==null?unknown:approx+pct(r.eta*100))+metric('Shaft power',r.shaft==null?unknown:approx+fmt(r.shaft,3)+' kW')+metric('NPSH required',r.n==null?unknown:approx+fmt(r.n,2)+' m')+metric('Motor rating',finite(p.motorKw)?fmt(p.motorKw,2)+' kW':unknown)+metric('Annual electricity',r.annual==null?unknown:'≈ '+money(r.annual))+metric('Purchase price',price,knownPrice(p)?'Listed; verify quote':f.budget!=null?'Budget unverified':'')+'</div>';
+ let markup='<article class="candidate"><div class="candidate-top"><div><div class="kicker">'+primary+'</div><div class="candidate-title">'+esc(p.manufacturer)+' '+esc(p.model)+'</div><div class="candidate-sub">'+esc(p.family||'Centrifugal pump')+(p.region?' · '+esc(p.region):'')+' · '+esc(p.rpm?fmt(p.rpm,0)+' rpm':'Speed not stated')+'</div></div>'+pumpImage(p)+tag(r.status)+'</div><div class="candidate-body"><div class="metrics spec-grid">'+metric('Design flow',flow,fmt(s.q/GPM_M3H,1)+' US gpm')+metric('Head at duty',r.h==null?unknown:fmt(r.h,2)+' m',r.excess==null?'':pct(r.excess)+' excess')+metric('Pump efficiency',r.eta==null?unknown:approx+pct(r.eta*100))+metric('Shaft power',r.shaft==null?unknown:approx+fmt(r.shaft,3)+' kW')+metric('NPSH required',r.n==null?unknown:approx+fmt(r.n,2)+' m')+metric('Motor rating',finite(p.motorKw)?fmt(p.motorKw,2)+' kW':unknown)+metric('Annual electricity',r.annual==null?unknown:'≈ '+money(r.annual))+metric('Purchase price',price,knownPrice(p)?'Listed; verify quote':f.budget!=null?'Budget unverified':'')+'</div>';
  if(bep)markup+='<p class="bep-line"><b>BEP proximity:</b> '+pct(bep.percent)+' of published BEP flow ('+fmt(bep.flow)+' m³/h); at design flow.</p>';
  markup+='<section class="selection-assessment"><h3>Selection assessment</h3><p class="rank-reason">'+esc(rankReason(candidates,index,s.priority))+'</p><ul class="assessment-list">';
  if(r.pass.includes('Published head meets required duty within allowance.'))markup+='<li class="assessment-pass"><span aria-hidden="true">✓</span> Meets required head at target flow</li>';
