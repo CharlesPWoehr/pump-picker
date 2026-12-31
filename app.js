@@ -119,7 +119,7 @@ function chart(result,s){
 function pumpImage(p){
  const photo=pumpSeriesImage(p);
  if(!photo)return '';
- return '<figure class="candidate-photo"><a href="'+esc(photo.source)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(photo.image)+'" alt="'+esc(photo.series)+' manufacturer series image" width="150" height="100" decoding="async" onerror="this.hidden=true;this.parentElement.querySelector(\'span\').hidden=false"><span class="image-fallback" hidden>View manufacturer image ↗</span></a><figcaption>Series image · '+esc(photo.series)+'<br>Exact configuration may differ.</figcaption></figure>';
+ return '<figure class="candidate-photo"><a href="'+esc(photo.source)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(photo.image)+'" alt="'+esc(photo.series)+' manufacturer series image; exact configuration may differ" title="Manufacturer series image — exact configuration may differ" width="150" height="100" decoding="async" onerror="this.hidden=true;this.parentElement.querySelector(\'span\').hidden=false"><span class="image-fallback" hidden>View manufacturer image ↗</span></a></figure>';
 }
 function candidate(r,s,index,f,candidates){
  const p=r.p,primary=index===0?(r.status==='checked'?'TOP RANKED CANDIDATE':'LEADING CONDITIONAL CANDIDATE'):'ALTERNATIVE CONFIGURATION',bep=bepProximity(p,s.q);

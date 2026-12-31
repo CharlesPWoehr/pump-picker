@@ -159,15 +159,16 @@ footer{font-size:.88rem;color:var(--muted);padding:17px 0}
 .chart-caption{display:grid;gap:4px;border-top:1px solid var(--line);padding:8px 4px 2px;margin-top:9px;font-size:.91rem;line-height:1.35;color:var(--muted)}
 @media(max-width:760px){.candidate-body .spec-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.candidate-body .spec-grid .metric strong{font-size:1.38rem}.assessment-list{display:grid}}
 
-/* Optional, source-linked manufacturer series thumbnail beside the model. */
-.candidate-top:has(.candidate-photo){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:16px}
-.candidate-top:has(.candidate-photo)>div:first-child{align-self:center}
-.candidate-photo{margin:0;text-align:center;max-width:160px;justify-self:center}
+/* Optional manufacturer series image immediately beside the model name. */
+.candidate-top{align-items:center}
+.candidate-top>.badge{margin-left:auto;align-self:center}
+.candidate-top:has(.candidate-photo){display:flex;align-items:center;justify-content:flex-start;gap:14px}
+.candidate-top:has(.candidate-photo)>div:first-child{min-width:0;flex:0 1 auto}
+.candidate-photo{margin:0;flex:0 0 auto;text-align:center}
 .candidate-photo a{display:block;background:#fff;line-height:0;border:1px solid #b7c2c7}
-.candidate-photo img{display:block;width:146px;height:90px;object-fit:contain;background:#fff}
-.candidate-photo figcaption{font-size:.76rem;line-height:1.25;color:var(--muted);margin-top:3px}
-.candidate-photo .image-fallback{display:block;line-height:1.25;font-size:.8rem;padding:10px}
-@media(max-width:650px){.candidate-top:has(.candidate-photo){grid-template-columns:minmax(0,1fr) 112px;gap:8px}.candidate-top:has(.candidate-photo)>.badge{grid-column:1;justify-self:start;grid-row:2}.candidate-photo{grid-column:2;grid-row:1/span 2;max-width:112px}.candidate-photo img{width:110px;height:78px}}
+.candidate-photo img{display:block;width:136px;height:82px;object-fit:contain;background:#fff}
+.candidate-photo .image-fallback{display:block;line-height:1.25;font-size:.8rem;padding:10px;max-width:136px}
+@media(max-width:650px){.candidate-top:has(.candidate-photo){flex-wrap:wrap;gap:9px}.candidate-photo img{width:102px;height:68px}.candidate-top>.badge{margin-left:auto;align-self:center}}
 </style></head>
 <body>
 <header class="top"><div class="brand"><div class="mark"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><circle cx="17" cy="20" r="10" stroke="currentColor" stroke-width="2.5"/><path d="M17 10V3h12v7h-6v6M3 20h4m10-6 4 6-4 6-4-6zM8 31h19" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg></div><div><strong>PumpPicker</strong><small>HYDRAULIC SELECTION WORKSPACE</small></div></div><div class="top-actions"><button class="ghost" id="guide-open">How it works</button><button class="ghost" id="catalog-open">Catalog & sources <span class="count" id="top-count">0</span></button></div></header>
@@ -797,7 +798,7 @@ function chart(result,s){
 function pumpImage(p){
  const photo=pumpSeriesImage(p);
  if(!photo)return '';
- return '<figure class="candidate-photo"><a href="'+esc(photo.source)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(photo.image)+'" alt="'+esc(photo.series)+' manufacturer series image" width="150" height="100" decoding="async" onerror="this.hidden=true;this.parentElement.querySelector(\'span\').hidden=false"><span class="image-fallback" hidden>View manufacturer image ↗</span></a><figcaption>Series image · '+esc(photo.series)+'<br>Exact configuration may differ.</figcaption></figure>';
+ return '<figure class="candidate-photo"><a href="'+esc(photo.source)+'" target="_blank" rel="noopener noreferrer"><img src="'+esc(photo.image)+'" alt="'+esc(photo.series)+' manufacturer series image; exact configuration may differ" title="Manufacturer series image — exact configuration may differ" width="150" height="100" decoding="async" onerror="this.hidden=true;this.parentElement.querySelector(\'span\').hidden=false"><span class="image-fallback" hidden>View manufacturer image ↗</span></a></figure>';
 }
 function candidate(r,s,index,f,candidates){
  const p=r.p,primary=index===0?(r.status==='checked'?'TOP RANKED CANDIDATE':'LEADING CONDITIONAL CANDIDATE'):'ALTERNATIVE CONFIGURATION',bep=bepProximity(p,s.q);
