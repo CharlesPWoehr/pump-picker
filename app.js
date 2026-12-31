@@ -1,0 +1,166 @@
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=2)=>finite(v)?Number(v.toFixed(d)).toLocaleString('en-US',{maximumFractionDigits:d}):'Not known';
+const money=v=>finite(v)?v.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}):'Not known';
+const pct=v=>finite(v)?fmt(v,1)+'%':'Not known';
+let loaded=catalog.slice(), selected=0, last=null, mode='direct',dirty=false,qUnit='metric',hUnit='metric',cascadeNonce=0;
+function href(url,label='Source ↗'){return validSource(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':esc(label)}
+function val(id){return num($(id).value)}
+function opt(id){return $(id).value.trim()?val(id):null}
+function pipe(prefix){return {length:val(prefix+'Length'),diameter:val(prefix+'Diameter'),roughness:val(prefix+'Roughness'),k:val(prefix+'K')}}
+function gather(){
+ const s={mode,q:val('q')*(qUnit==='us'?GPM_M3H:1),h:val('h')*(hUnit==='us'?FT_M:1),npsha:opt('npsha')===null?null:val('npsha')*(hUnit==='us'?FT_M:1),suctionTotalAbs:opt('suctionAbs'),suction:pipe('s'),discharge:pipe('d'),fluid:$('fluid').value,fluidName:$('fluidName').value,requireMaterial:$('requireMaterial').value,priority:$('priority').value,motorEfficiency:val('motorEfficiency')/100};
+ for(const id of ['temp','ambient','hz','phase','voltage','solids','rho','mu','atmosP','npshRatio','npshExtra','excessPct','motorReserve','bepWindow','hours','rate','years','z','suctionZ','sourceP','destP','vaporP','otherLoss'])s[id]=val(id);
+ for(const id of ['solids','atmosP','bepWindow','years'])assert(finite(s[id]),'Enter valid '+id+'.');
+ assert(s.solids>=0&&s.atmosP>0&&s.bepWindow>=0&&s.bepWindow<=100&&s.years>0,'Check solids, atmospheric pressure, BEP window and cost horizon.');
+ assert(s.fluid!=='custom'||s.fluidName.trim(),'Enter the exact liquid designation matching the imported vendor curve.');
+ return system(s);
+}
+function setMode(m){mode=m;$('direct-fields').hidden=m!=='direct';$('pipe-fields').hidden=m!=='pipe';document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode))})}
+function setExample(which){
+ qUnit=hUnit='metric';$('qUnit').value='metric';$('hUnit').value='metric';$('npshUnit').textContent='m';
+ const d={q:9,h:10.5,npsha:7,suctionAbs:'',fluid:'clean-water',fluidName:'',temp:20,ambient:20,hz:60,phase:3,voltage:220,solids:0,rho:998,mu:1.002,atmosP:101.325,npshRatio:1.3,npshExtra:.6,excessPct:15,motorReserve:10,bepWindow:35,hours:6000,rate:.12,motorEfficiency:85,years:10,requireMaterial:'',priority:'energy',z:5,suctionZ:.5,sourceP:101.325,destP:101.325,vaporP:2.339,otherLoss:0,sLength:3,sDiameter:50,sRoughness:.045,sK:2,dLength:21,dDiameter:40,dRoughness:.045,dK:5};
+ if(which==='high'){d.q=11.7;d.h=50;d.npsha=8;d.voltage=460;}
+ if(which==='tanks'){d.q=9;d.z=6;d.dLength=28;d.dDiameter=40;d.dK=8;}
+ if(which==='cascade'){d.q=10000*GPM_M3H;d.h=28*FT_M;d.npsha='';d.voltage=460;d.hours=4000;}
+ if(which==='custom'){d.q='';d.h='';d.npsha='';}
+ Object.entries(d).forEach(([k,v])=>$(k).value=v);
+ $('fluid-name-wrap').hidden=true;setMode(which==='tanks'?'pipe':'direct');
+ $('cascadeLoss').value=which==='cascade'?'2':'';$('cascadeNpsha').value=which==='cascade'?'50':'';$('cascadeMotor').value=which==='cascade'?'125':'';$('cascadeSpeed').value='';$('cascade-panel').open=which==='cascade';
+ if(which==='custom'){last=null;render();return}run();
+}
+function changeUnits(id,old,neu,ratio){if(old===neu)return;let x=opt(id);if(x!==null&&finite(x))$(id).value=String(Number((old==='us'?x*ratio:x/ratio).toPrecision(9)))}
+function updateCatalog(){
+ const c=loaded.filter(p=>p.kind==='curve').length,b=loaded.length-c,g=loaded.filter(p=>p.graphRead).length;
+ $('top-count').textContent=loaded.length.toLocaleString();
+ $('source-count').textContent=loaded.length.toLocaleString()+' loaded catalog records';
+ $('source-detail').textContent=c+' curve configurations · '+b.toLocaleString()+' BEP-only records';
+ $('catalog-summary').innerHTML='<div class="metrics">'+metric('Catalog records',loaded.length.toLocaleString())+metric('H–Q curves',c)+metric('BEP-only',b.toLocaleString())+'</div><p><strong>Built-in catalog:</strong> 42 configurations from the '+href(PED,'Pedrollo F4 60 Hz manufacturer datasheet')+' (8 include approximate NPSH/shaft-power plot readings); 29 configurations from the '+href(EBARA,'EBARA CDX/2CDX 60 Hz catalog')+' (regional catalog; verify local availability). 27,988 named records from the '+href(DOE,'DOE General Pumps database')+', downloaded December 31, 2026, spanning 73 brand labels. The export had 27,991 rows; 3 unnamed-brand rows were excluded. 18,793 rows report optional BEP pump efficiency; it is not extrapolated to the requested duty. Models are catalog-listed, not verified in stock.</p><p><strong>Other vendor tools:</strong> '+href('https://www.flowserve.com/support/tools/online-tools/affinity-pump-selection-tool/','Flowserve Affinity')+' · '+href('https://www.sulzer.com/en/shared/services/sulzer-select-online-pump-configuration-tool','Sulzer Select')+' · '+href('https://cascadepump.app/','Cascade bowl selector')+'. Cascade is integrated via its documented public read-only API (bowl duty only); Flowserve and Sulzer are reference links. Obtain vendor-specific digital curves for a complete comparison.</p>';
+ renderCatalog();
+}
+function renderCatalog(){
+ const q=$('catalog-filter').value.trim().toLowerCase(),records=loaded.filter(p=>[p.manufacturer,p.model,p.family].join(' ').toLowerCase().includes(q));
+ $('catalog-list').innerHTML='<table><thead><tr><th>Manufacturer / model</th><th>Data type</th><th>Flow data, m³/h</th><th>Reference</th></tr></thead><tbody>'+records.slice(0,100).map(p=>'<tr><td><b>'+esc(p.manufacturer)+' '+esc(p.model)+'</b><br>'+esc(p.family||'')+'</td><td>'+ (p.kind==='bep'?'BEP only':p.graphRead?'H–Q + plot readings':'H–Q curve')+'</td><td>'+(p.kind==='bep'?fmt(p.bepQ):fmt(p.curve[0].q)+'–'+fmt(p.curve.at(-1).q))+'</td><td>'+href(p.source)+'</td></tr>').join('')+'</tbody></table>';
+}
+function metric(label,value,small=''){return '<div class="metric"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(small?'<small>'+esc(small)+'</small>':'')+'</div>'}
+function tag(status){return status==='checked'?'<span class="badge good">Entered checks passed</span>':status==='conditional'?'<span class="badge">Conditional match</span>':status==='lead'?'<span class="badge">BEP lead</span>':'<span class="badge reject">Screened out</span>'}
+function list(items,cls){return items.length?'<ul class="checks '+(cls||'')+'">'+items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':''}
+function chart(result,s){
+ const p=result.p,pts=p.curve,limitQ=Math.max(s.q,...pts.map(v=>v.q))*1.08;
+ const qs=Array.from({length:51},(_,i)=>limitQ*i/50);
+ const sys=s.mode==='pipe'?qs.map(q=>({q,h:s.head(q)})):[];
+ const minH=Math.min(0,...sys.map(v=>v.h)),limitH=Math.max(s.H,...pts.map(v=>v.h),...sys.map(v=>v.h))*1.12;
+ const x=q=>50+q/limitQ*510,y=h=>218-(h-minH)/(limitH-minH)*193;
+ const poly=(points,color,dash='')=>'<polyline points="'+points.map(v=>x(v.q).toFixed(2)+','+y(v.h).toFixed(2)).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2.7" '+dash+'/>';
+ let svg='<svg viewBox="0 0 590 257" role="img" aria-label="Pump head versus flow chart"><title>Source pump curve and required duty</title>';
+ for(let i=0;i<=5;i++){let h=minH+(limitH-minH)*i/5;svg+='<path d="M50 '+y(h)+' H560" stroke="#e1e7e8"/><text x="42" y="'+(y(h)+4)+'" text-anchor="end" fill="#6b7b81" font-size="10">'+fmt(h,1)+'</text>';let q=limitQ*i/5;svg+='<path d="M'+x(q)+' 25 V218" stroke="#e1e7e8"/><text x="'+x(q)+'" y="234" text-anchor="middle" fill="#6b7b81" font-size="10">'+fmt(q,1)+'</text>';}
+ svg+='<text x="10" y="15" font-size="11" font-weight="600" fill="#5a7378">Head (m)</text><text x="305" y="253" text-anchor="middle" font-size="11" fill="#5a7378">Flow (m³/h)</text>';
+ if(sys.length)svg+=poly(sys,'#a47727','stroke-dasharray="5 4"');
+ svg+=poly(pts,'#146d65');for(const v of pts)svg+='<circle cx="'+x(v.q)+'" cy="'+y(v.h)+'" r="2.7" fill="#146d65"/>';
+ svg+='<path d="M'+x(s.q)+' 218 V'+y(s.H)+' H50" stroke="#839294" stroke-dasharray="3 4" fill="none"/><circle cx="'+x(s.q)+'" cy="'+y(s.H)+'" r="5.5" fill="#fff" stroke="#143f4a" stroke-width="2.4"/>';
+ if(result.h!=null)svg+='<circle cx="'+x(s.q)+'" cy="'+y(result.h)+'" r="4" fill="#146d65" stroke="white" stroke-width="1"/>';
+ for(const root of result.roots||[])svg+='<circle cx="'+x(root.q)+'" cy="'+y(s.head(root.q))+'" r="4" fill="#a47727" stroke="white"/>';
+ svg+='</svg>';
+ return '<div class="chart">'+svg+'<div class="chart-legend"><span><i></i> Published H–Q</span><span>◉ Required duty</span>'+(sys.length?'<span><i class="gray"></i> Calculated system curve</span>':'')+'</div></div>';
+}
+function candidate(r,s,index){
+ const p=r.p,primary=index===0?(r.status==='checked'?'TOP RANKED CANDIDATE':'LEADING CONDITIONAL CANDIDATE'):'ALTERNATIVE CONFIGURATION';
+ const desc= r.status==='checked'?'Passes currently modeled hydraulic checks; remaining procurement and installation checks are not certified.':'Meets known duty-point head and other available limits; unresolved criteria prevent a confirmed recommendation.';
+ let markup='<article class="candidate"><div class="candidate-top"><div><div class="kicker">'+primary+'</div><div class="candidate-title">'+esc(p.manufacturer)+' '+esc(p.model)+'</div><div class="candidate-sub">'+esc(p.family||'Centrifugal pump')+(p.region?' · '+esc(p.region):'')+' · '+esc(p.rpm?fmt(p.rpm,0)+' rpm':'Speed not stated')+'</div></div>'+tag(r.status)+'</div><div class="candidate-body"><p class="lead-sub">'+esc(desc)+'</p><div class="metrics" style="margin-top:12px">'+metric('Head at duty',fmt(r.h,2)+' m',pct(r.excess)+' excess')+metric('NPSH required',r.n==null?'Unknown':(p.graphRead?'≈ ':'')+fmt(r.n,2)+' m',r.need==null?'No suction curve':'Screen min '+fmt(r.need,2)+' m')+metric('Shaft power',r.shaft==null?'Unknown':(p.graphRead?'≈ ':'')+fmt(r.shaft,3)+' kW',p.motorKw?fmt(p.motorKw,2)+' kW motor':'Motor unknown')+metric('Annual electricity',r.annual==null?'Unknown':(p.graphRead?'≈ ':'')+money(r.annual),finite(r.eta)?'Pump η '+pct(r.eta*100):'Efficiency unknown')+'</div>'+chart(r,s);
+ if(r.notes.length)markup+='<h3>Operating considerations</h3>'+list(r.notes);
+ if(p.graphRead)markup+='<div class="callout amber"><strong>Approximate graph readings</strong> Head comes from the published data table. NPSH and shaft power are read from manufacturer plots, and energy is estimated from shaft power and motor efficiency. Verify exact values and actual motor load.</div>';
+ if(s.priority==='ownership'&&r.lifecycle==null)markup+='<div class="callout amber">Ownership cost unavailable; fallback ranking by known electricity cost.</div>';
+ if(finite(r.lifecycle))markup+='<div class="callout">Undiscounted pump purchase + modeled energy and maintenance over '+esc(s.years)+' years: '+money(r.lifecycle)+'. Installation costs and financing not included.</div>';
+ markup+='<details class="check-details"><summary>Must verify before selection ('+r.unknown.length+')</summary>'+list(r.unknown)+'</details>';
+ markup+='<details class="check-details"><summary>Passed checks ('+r.pass.length+')</summary>'+list(r.pass,'pass')+'</details>';
+ markup+='<div class="source-line">'+href(p.source,'Manufacturer source / data sheet ↗')+' · '+esc(p.sourceDate||'Date not supplied')+'<br>'+esc(p.sourceNote||'Imported manufacturer data; verify source and applicability.')+'</div></div></article>';
+ return markup;
+}
+function alt(r,i){
+ const p=r.p;let trade='Head surplus '+pct(r.excess);
+ if(r.nMargin!=null)trade+=' · NPSH margin '+fmt(r.nMargin,1)+' m';
+ const cost=finite(r.annual)?(p.graphRead?'≈ ':'')+money(r.annual)+' / yr':'Energy cost unknown';
+ return '<button class="option" data-pick="'+i+'"><span>'+esc(r.status==='checked'?'ENTERED CHECKS PASSED':'CONDITIONAL')+'</span><strong>'+esc(p.manufacturer)+' '+esc(p.model)+'</strong><span>'+esc(trade)+'</span><span class="option-cost">'+esc(cost)+'</span><span>View curve and checks →</span></button>'
+}
+function render(){
+ if(!last){$('results').innerHTML='<div class="empty"><div class="target-symbol">◎</div><h3>Ready to compare pumps</h3><p>Enter your duty and run the selector.</p></div>';$('export').disabled=true;return}
+ const {s,r}=last,top=r.candidates[selected],checked=r.candidates.filter(x=>x.status==='checked').length;
+ let html='<div class="metrics">'+metric('Required flow',fmt(s.q)+' m³/h',fmt(s.q/GPM_M3H,1)+' US gpm')+metric('Required head',fmt(s.H)+' m',fmt(s.H/FT_M,1)+' ft')+metric('Available NPSH',finite(s.N)?fmt(s.N)+' m':'Unknown',s.mode==='pipe'?'Computed from suction':'Entered value')+'</div>';
+ if(dirty)html+='<div class="callout amber">Inputs changed. Run the selector to refresh these results.</div>';
+ if(s.pipeResults){html+='<details class="end-details" style="margin-top:0"><summary>Hydraulic calculations</summary>'+s.pipeResults.map((x,i)=>'<p class="help">'+(i?'Discharge':'Suction')+': '+fmt(x.head,2)+' m friction/fitting loss, velocity '+fmt(x.v,2)+' m/s, Re '+fmt(x.re,0)+', Darcy f '+fmt(x.f,4)+(x.transition?' (transition flow: friction factor uncertain)':'')+'.</p>').join('')+'<p class="help">Static elevation: '+fmt(s.z)+' m · pressure difference: '+fmt((s.destP-s.sourceP)*1000/(s.rho*G))+' m · minimum required hydraulic power: '+fmt(s.hydraulicKw,3)+' kW.</p></details>'}
+ html+='<div class="result-meta"><b>'+r.candidates.length+' curve candidates · '+r.leads.length+' BEP leads</b><span>'+r.all.length.toLocaleString()+' loaded · '+r.rejected.length.toLocaleString()+' screened out</span></div>';
+ if(!checked)html+='<div class="callout amber"><strong>No fully documented hydraulic match.</strong> '+(top?'The leading conditional candidate is shown below. NPSH, power, operating-region, motor and installation checks may be missing. It is not a final recommendation.':'Change the duty or import more applicable manufacturer curves. No pump is recommended from BEP records alone.')+'</div>';
+ if(top){html+=candidate(top,s,selected);if(r.candidates.length>1){
+ const indexes=[...r.candidates.keys()].filter(i=>i!==selected).slice(0,Math.min(6,r.candidates.length-1));
+ html+='<h3>Other potential options</h3><div class="compare-grid">'+indexes.map(i=>alt(r.candidates[i],i)).join('')+'</div>';
+ if(r.candidates.length>7)html+='<details class="end-details"><summary>View all '+r.candidates.length+' curve candidates</summary><div class="table-scroll"><table><thead><tr><th>Configuration</th><th>Head</th><th>Energy / yr</th><th></th></tr></thead><tbody>'+r.candidates.map((a,i)=>'<tr><td>'+esc(a.p.manufacturer)+' '+esc(a.p.model)+'</td><td>'+fmt(a.h)+' m</td><td>'+money(a.annual)+'</td><td><button class="text-button" data-pick="'+i+'">View</button></td></tr>').join('')+'</tbody></table></div></details>';
+ }}
+ if(r.leads.length){html+='<details class="end-details" '+(!top?'open':'')+'><summary>Best-efficiency-point catalog leads ('+r.leads.length+')</summary><p class="lead-sub">These records are ranked by closeness of the published BEP to the requested flow and head only. PEI is not pump efficiency. Optional reported BEP efficiency is shown as a separate field, and neither value is used for duty-point electricity estimation.</p><div class="table-scroll"><table><thead><tr><th>Model</th><th>BEP flow / head</th><th>Deviation</th><th>Reported BEP η / PEI</th><th>Source</th></tr></thead><tbody>'+r.leads.slice(0,100).map(x=>'<tr><td><b>'+esc(x.p.manufacturer)+' '+esc(x.p.model)+'</b><br>'+esc(x.p.rpm||'')+' rpm · '+esc(x.p.configuration||'Configuration not specified')+'<br>'+esc(x.p.mode||'')+'</td><td>'+fmt(x.p.bepQ)+' m³/h<br>'+fmt(x.p.bepH)+' m</td><td>Q '+pct(x.dq)+'<br>H '+pct(x.dh)+'</td><td>'+(finite(x.p.bepEfficiency)?pct(x.p.bepEfficiency*100):'Not reported')+'<br>PEI '+fmt(x.p.pei)+'</td><td>'+href(x.p.source)+'</td></tr>').join('')+'</tbody></table></div><p class="help">Missing: complete H–Q, duty-point motor/efficiency/NPSHr, operating bounds, materials, temperatures, pressures and availability. Obtain vendor curves before considering these models.</p></details>';}
+ if(r.rejected.length){html+='<details class="end-details"><summary>Screened-out records ('+r.rejected.length+')</summary><p class="help">A screening exclusion does not mean a pump can never work. It means the entered conditions fail one or more checks, fall outside supplied curve points, or the BEP is not close enough for this initial search. Showing first 100.</p><div class="table-scroll"><table><thead><tr><th>Model</th><th>Reason</th></tr></thead><tbody>'+r.rejected.slice(0,100).map(x=>'<tr><td>'+esc(x.p.manufacturer)+' '+esc(x.p.model)+'</td><td>'+esc(x.fail.join(' '))+'</td></tr>').join('')+'</tbody></table></div></details>'}
+ html+='<div class="callout"><strong>Selection scope</strong> Single clear-liquid centrifugal pump; fixed published speed and configuration. DOE provides broad BEP screening; detailed manufacturer coverage is limited. The catalog is a dated snapshot. Live stock, price, vendor guarantees, chemical compatibility, installation fit, duty variation, surge and plant-specific safety/standards remain unverified. <button class="text-button" id="result-catalog">View sources or add data</button>.</div>';
+ $('results').innerHTML=html;$('export').disabled=false;
+ $('results').querySelectorAll('[data-pick]').forEach(b=>b.addEventListener('click',()=>{selected=Number(b.dataset.pick);render();$('results-heading').scrollIntoView({behavior:'smooth',block:'start'})}));$('result-catalog').onclick=()=>{$('catalog-dialog').showModal()};
+}
+function run(){
+ cascadeNonce++;$('cascade-results').innerHTML='';$('cascade-run').disabled=false;
+ $('error').hidden=true;try{const s=gather();last={s,r:rank(loaded,s)};dirty=false;selected=0;render()}
+ catch(e){$('error').textContent=e.message;$('error').hidden=false;if(last){dirty=true;render()}}
+}
+function download(filename,t,type='text/plain'){
+ const blob=new Blob([t],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
+}
+function csvcell(v){let s=String(v??'');if(/^[=+@\-]/.test(s)&&!/^[-+]?[0-9]+(?:\.[0-9]+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function exportResults(){
+ if(!last)return;const {s,r}=last;
+ const header=['Manufacturer','Model','Status','Duty Q m3/h','Required head m','Pump head at duty m','Excess %','NPSHa m','NPSHr m','Shaft kW','Electric kW','Annual electricity USD','BEP Q m3/h','BEP head m','Reported BEP efficiency %','PEI','Driver','Controls','Checks passed','Unverified','Screened out reasons','Source','Source note'];
+ const rows=[header,...[...r.candidates,...r.leads,...r.rejected].map(x=>[x.p.manufacturer,x.p.model,x.status,s.q,s.H,x.h,x.excess,s.N,x.n,x.shaft,x.electricKw,x.annual,x.p.bepQ,x.p.bepH,finite(x.p.bepEfficiency)?x.p.bepEfficiency*100:null,x.p.pei,x.p.driver,x.p.controls,(x.pass||[]).join('; '),(x.unknown||[]).join('; '),(x.fail||[]).join('; '),x.p.source,x.p.sourceNote])];
+ download('pumppicker-screening.csv',rows.map(row=>row.map(csvcell).join(',')).join('\r\n'),'text/csv');
+}
+async function importFile(file,type){
+ if(!file)return;try{assert(file.size<=50*1024*1024,'File exceeds the 50 MB local import limit.');const data=type==='csv'?importDOE(await file.text()):importCurves(await file.text());loaded=mergeCatalog(loaded,data.pumps);updateCatalog();$('import-message').textContent='Imported '+data.pumps.length.toLocaleString()+' valid records; '+data.skipped+' skipped. '+loaded.length.toLocaleString()+' total loaded after deduplication.';run();}
+ catch(e){$('import-message').textContent='Import failed: '+e.message}
+}
+$('system-form').addEventListener('submit',e=>{e.preventDefault();run()});
+$('system-form').addEventListener('input',e=>{if(e.target.id==='example')return;cascadeNonce++;$('cascade-results').innerHTML='';$('cascade-run').disabled=false;if(last&&!dirty){dirty=true;render()}});
+$('example').addEventListener('change',()=>setExample($('example').value));
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{setMode(b.dataset.mode);if(last){dirty=true;render()}}));
+$('fluid').addEventListener('change',()=>{$('fluid-name-wrap').hidden=$('fluid').value!=='custom'});
+$('qUnit').addEventListener('change',()=>{const nu=$('qUnit').value;changeUnits('q',qUnit,nu,GPM_M3H);qUnit=nu});
+$('hUnit').addEventListener('change',()=>{const nu=$('hUnit').value;changeUnits('h',hUnit,nu,FT_M);changeUnits('npsha',hUnit,nu,FT_M);hUnit=nu;$('npshUnit').textContent=nu==='us'?'ft':'m'});
+$('catalog-open').onclick=()=>{$('catalog-dialog').showModal()};$('guide-open').onclick=()=>{$('guide').showModal()};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+$('catalog-filter').addEventListener('input',renderCatalog);$('export').onclick=exportResults;
+$('csvImport').addEventListener('change',e=>{importFile(e.target.files[0],'csv');e.target.value=''});
+$('jsonImport').addEventListener('change',e=>{importFile(e.target.files[0],'json');e.target.value=''});
+$('reset-catalog').onclick=()=>{loaded=catalog.slice();updateCatalog();$('import-message').textContent='Restored built-in source snapshot.';run()};
+$('download-csv').onclick=()=>download('doe-template.csv','Brand Name(s),Individual Model Number,Basic Model Number,BEP Flow GPM,BEP Head Ft,Pump Energy Index,Nominal Speed of Rotation,Operating Mode,Equipment Family,Pump Configuration\r\n','text/csv');
+$('download-schema').onclick=()=>download('curve-template.json',JSON.stringify({pumps:[],instructions:'Populate pumps with manufacturer-sourced records, in SI. The schema below is an empty field guide, not a pump. See README for optional and required fields.',fieldGuide:{kind:'curve',manufacturer:'',model:'',source:'https://',sourceDate:'',family:'',fluid:'clean-water or custom',fluidName:'',rpm:null,hz:null,phase:null,voltages:[],referenceDensity:null,referenceViscosity:null,minTempC:null,maxTempC:null,minAmbientC:null,maxAmbientC:null,motorKw:null,motorEfficiency:null,maxGaugeBar:null,shutoffH:null,aorMinQ:null,aorMaxQ:null,porMinQ:null,porMaxQ:null,bepQ:null,peakShaftKw:null,price:null,annualMaintenance:null,casing:'',impeller:'',wettedMaterials:'',curve:[{q:null,h:null,npsh:null,shaftKw:null,eff:null}]}},null,2),'application/json');
+function cascadeRender(result,req,s){
+ const lead=result.accepted[0];let html='<div class="callout"><strong>Live manufacturer response</strong>'+esc(result.searched??'Unknown')+' Cascade models searched · '+result.resultCount+' ranked results returned · '+result.accepted.length+' pass the available bowl-duty checks. Requested '+fmt(req.flow,1)+' US gpm / '+fmt(req.head,2)+' ft bowl head. '+href(req.url,'API source ↗')+'</div>';
+ if(result.bad.length)html+='<div class="callout amber">Discarded '+result.bad.length+' incomplete or inconsistent API rows. No manufactured substitute data.</div>';
+ if(!lead)html+='<div class="callout amber"><strong>No eligible bowl result.</strong> The API returned no configuration passing available duty checks, or the request is outside its catalog coverage.</div>';
+ if(lead){
+ html+='<div class="callout amber"><strong>Conditional bowl-only selection, not full pump sizing.</strong> '+esc(lead.model_id)+' ranks first under the selected priority. Manufacturer supplies the duty-point data, but full assembled hydraulic and mechanical performance is unverified.</div>';
+ html+='<div class="table-scroll" style="max-height:420px"><table><thead><tr><th>Model / speed</th><th>Bowl head</th><th>Bowl η / BHP</th><th>NPSHr / margin</th><th>BEP flow %</th><th>Source</th></tr></thead><tbody>'+result.accepted.map((v,i)=>'<tr><td><b>'+esc(v.model_id)+'</b>'+(i===0?' <span class="badge">Leading bowl</span>':'')+'<br>'+esc(v.speed_rpm)+' rpm · '+esc(v.stages)+' stage(s) · '+fmt(v.impeller_diameter_in,2)+' in</td><td>'+fmt(v.head_ft_water,2)+' ft<br>'+esc(v.match)+'</td><td>'+pct(v.efficiency_percent)+'<br>'+fmt(v.brake_horsepower_hp,1)+' hp</td><td>'+fmt(v.npshr_ft_water,1)+' ft<br>'+(v.nMargin==null?'NPSHa unknown':fmt(v.nMargin,1)+' ft margin')+'</td><td>'+pct(v.percent_of_bep)+'</td><td>'+href(req.url+'&format=xlsx&rank='+v.rank,'Vendor XLSX ↗')+'</td></tr>').join('')+'</tbody></table></div>';
+ html+='<p class="help">Bowl-only electricity estimate (excludes added shaft/bearing, column and drive losses): '+money(lead.annual)+' / year using entered motor efficiency and hours. Do not compare it as identical to full pump operating cost.</p><details class="check-details"><summary>What this vendor result does not establish</summary>'+list(lead.unknown)+'</details>';
+ }
+ if(result.rejected.length)html+='<details class="end-details"><summary>Excluded API candidates ('+result.rejected.length+')</summary>'+list(result.rejected.map(v=>v.model_id+': '+v.fail.join(' ')),'fail')+'</details>';
+ $('cascade-results').innerHTML=html;
+}
+async function cascadeRun(){
+ let s,req,nonce=++cascadeNonce;
+ try{s=gather();req=cascadeRequest(s,{lossFt:opt('cascadeLoss'),npshaFt:opt('cascadeNpsha'),motorHp:opt('cascadeMotor'),rpm:opt('cascadeSpeed')});}
+ catch(e){$('cascade-results').innerHTML='<div class="callout red">'+esc(e.message)+'</div>';return}
+ $('cascade-run').disabled=true;$('cascade-results').innerHTML='<p class="help">Searching the documented manufacturer API…</p>';
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
+ try{
+  const response=await fetch(req.url,{method:'GET',credentials:'omit',signal:controller.signal});
+  if(!response.ok)throw Error('Manufacturer returned HTTP '+response.status+'.');
+  const payload=await response.json(),result=parseCascadeResponse(payload,req,s);
+  if(nonce!==cascadeNonce)return;cascadeRender(result,req,s);
+ }catch(e){if(nonce!==cascadeNonce)return;$('cascade-results').innerHTML='<div class="callout amber"><strong>Live manufacturer lookup unavailable.</strong>'+esc(e.message)+' No cached example or invented result has been substituted. Try the '+href('https://cascadepump.app/','manufacturer selector')+' directly.</div>'}
+ finally{clearTimeout(timer);if(nonce===cascadeNonce)$('cascade-run').disabled=false}
+}
+$('cascade-run').addEventListener('click',cascadeRun);
+for(const id of ['cascadeLoss','cascadeNpsha','cascadeMotor','cascadeSpeed'])$(id).addEventListener('input',()=>{cascadeNonce++;$('cascade-results').innerHTML='';$('cascade-run').disabled=false});
+updateCatalog();setExample('water');

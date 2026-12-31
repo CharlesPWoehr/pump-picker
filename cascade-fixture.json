@@ -1,0 +1,66 @@
+{
+  "service": "Cascade Pump Selection API",
+  "request": {
+    "flow": 10000,
+    "flow_unit": "gpm",
+    "head": 30,
+    "head_unit": "ft",
+    "rpm": "auto (all catalog speeds)",
+    "sg": 1
+  },
+  "computed": {
+    "flow_gpm": 10000,
+    "head_ft_water": 30,
+    "catalog_models_searched": 177,
+    "min_efficiency_percent": 72
+  },
+  "results": [
+    {
+      "model_id": "16MF-CD4",
+      "manufacturer": "Cascade Pump",
+      "model": "MF",
+      "size": "16",
+      "pump_type": "Mixed Flow",
+      "impeller_diameter_in": 17.1,
+      "speed_rpm": 1190,
+      "stages": 1,
+      "design_flow_gpm": 10000,
+      "head_ft_water": 30,
+      "efficiency_percent": 82.3,
+      "brake_horsepower_hp": 92,
+      "npshr_ft_water": 29.2,
+      "head_error_percent": 0,
+      "match": "exact",
+      "bep_flow_gpm": 8733,
+      "percent_of_bep": 114.5,
+      "specific_speed": 6680,
+      "note": null
+    },
+    {
+      "model_id": "18AM-JD5",
+      "manufacturer": "Cascade Pump",
+      "model": "AM",
+      "size": "18",
+      "pump_type": "Axial Flow",
+      "impeller_diameter_in": 16.67,
+      "speed_rpm": 1190,
+      "stages": 1,
+      "design_flow_gpm": 10000,
+      "head_ft_water": 30,
+      "efficiency_percent": 81.1,
+      "brake_horsepower_hp": 93.4,
+      "npshr_ft_water": 28.1,
+      "head_error_percent": 0,
+      "match": "exact",
+      "bep_flow_gpm": 11335,
+      "percent_of_bep": 88.2,
+      "specific_speed": 11700,
+      "note": null
+    }
+  ],
+  "result_count": 2,
+  "notes": [
+    "Recorded public API response, 2026-12-31. Used only in tests."
+  ],
+  "more_help": "Use GET /api/public/models for the full catalog. Preliminary selections only \u2014 quote and submittal data must be created by Cascade staff."
+}

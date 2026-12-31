@@ -1,0 +1,1 @@
+{"name":"pump-picker","version":"1.0.0","private":true,"description":"Traceable preliminary centrifugal pump selection","scripts":{"build":"node build.mjs","test":"node --test engine.test.js"}}
