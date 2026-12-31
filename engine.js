@@ -76,6 +76,7 @@ function validSource(u){try{return ['https:','http:'].includes(new URL(u).protoc
 function validateCatalog(p){
  assert(p&&typeof p==='object'&&typeof p.manufacturer==='string'&&p.manufacturer.trim()&&typeof p.model==='string'&&p.model.trim()&&validSource(p.source),'Every catalog record needs manufacturer, model and HTTP(S) source link.');
  assert(p.kind==='bep'||p.kind==='curve','Record kind must be bep or curve.');
+ if(p.price!=null)assert(knownPrice(p),'Price must be a nonnegative numeric USD amount.');
  if(p.kind==='bep'){assert(positive(p.bepQ)&&positive(p.bepH),'BEP flow/head must be positive.');return p}
  assert(Array.isArray(p.curve)&&p.curve.length>=2,'Curve requires at least two points.');
  assert(p.curve.every((v,i)=>finite(v.q)&&v.q>=0&&finite(v.h)&&v.h>=0&&(!i||v.q>p.curve[i-1].q)&&
@@ -158,6 +159,39 @@ function evaluate(p,s){
  const distance=positive(p.bepQ)?Math.abs(s.q/p.bepQ-1):null;
  return {p,status,fail,unknown,pass,notes,h,excess,n,need,nMargin:finite(s.N)&&n!=null?s.N-n:null,shaft,shaftDesign,eta,hydraulic,electricKw,annual,lifecycle,roots,distance,dischargeGauge};
 }
+// Catalog filters are independent of hydraulic suitability. Missing prices are never zero.
+const CASCADE_TYPE='Vertical turbine / mixed-flow (Cascade)';
+const CASCADE_BRAND='Cascade Pump';
+function pumpType(p){
+ const family=typeof p.family==='string'?p.family.trim():'';
+ const types={
+  'end-suction centrifugal':'End-suction centrifugal',
+  'stainless end-suction centrifugal':'End-suction centrifugal',
+  'end suction frame mounted/own bearings':'End-suction centrifugal',
+  'end suction close-coupled':'End-suction centrifugal',
+  'in-line':'In-line centrifugal',
+  'submersible turbine':'Submersible turbine',
+  'radially split, multi-stage, vertical, in-line casing diffuser':'Vertical multistage',
+  'stainless two-impeller centrifugal':'Two-impeller centrifugal'
+ };
+ return types[family.toLowerCase()]||family||'Unspecified type';
+}
+function knownPrice(p){return finite(p.price)&&p.price>=0}
+function filterCatalog(catalog,f={}){
+ const budget=f.budget??null;
+ assert(budget===null||finite(budget)&&budget>=0,'Enter a nonnegative purchase budget or leave it blank.');
+ const scope=catalog.filter(p=>(!f.type||pumpType(p)===f.type)&&(!f.brand||p.manufacturer.trim().toLowerCase()===f.brand.trim().toLowerCase()));
+ let eligible=[],unknown=0,over=0,priced=0;
+ for(const p of scope){
+  if(knownPrice(p)){priced++;if(budget!==null&&p.price>budget){over++;continue}}
+  else{unknown++;if(budget!==null&&!f.includeUnknown)continue}
+  eligible.push(p);
+ }
+ return {eligible,scopeCount:scope.length,unknown,over,priced,total:catalog.length,budget};
+}
+function cascadeFilterAllowed(f={}){
+ return (!f.type||f.type===CASCADE_TYPE)&&(!f.brand||f.brand.toLowerCase()===CASCADE_BRAND.toLowerCase())&&(f.budget==null||f.includeUnknown);
+}
 function rank(catalog,s){
  const all=catalog.map(p=>evaluate(p,s));
  const compare=(a,b)=>{
@@ -199,4 +233,4 @@ function importCurves(t){
 }
 function recordKey(p){return [p.kind,p.manufacturer,p.model,p.rpm,p.mode,p.configuration,p.bepQ,p.bepH,p.impellerMm,p.basicModel,p.driver,p.controls,p.alternate,p.stages,p.pei,p.kind==='curve'?p.source:''].join('|')}
 function mergeCatalog(base,added){const map=new Map(base.map(p=>[recordKey(p),p]));for(const p of added)map.set(recordKey(p),p);return [...map.values()]}
-if(typeof module!=='undefined')module.exports={G,GPM_M3H,FT_M,pipeLoss,system,interp,intersections,validateCatalog,evaluate,rank,parseCSV,importDOE,importCurves,mergeCatalog};
+if(typeof module!=='undefined')module.exports={G,GPM_M3H,FT_M,pipeLoss,system,interp,intersections,validateCatalog,evaluate,rank,parseCSV,importDOE,importCurves,mergeCatalog,pumpType,knownPrice,filterCatalog,cascadeFilterAllowed,CASCADE_TYPE,CASCADE_BRAND};

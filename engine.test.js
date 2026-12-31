@@ -56,3 +56,34 @@ test('Cascade rejects unsupported fluid/range and missing bowl losses',()=>{asse
 test('Cascade malformed power is discarded',()=>{const r=C.parseCascadeResponse({...actual,results:[{...actual.results[0],brake_horsepower_hp:2}]},C.cascadeRequest(large,copts),large);assert.equal(r.bad.length,1)});
 test('DOE full file retains real reported BEP efficiency independently from PEI',()=>{assert.equal(catalog.filter(p=>p.kind==='bep'&&p.bepEfficiency!=null).length,18793);assert.equal(new Set(catalog.filter(p=>p.kind==='bep').map(p=>p.manufacturer)).size,73)});
 test('EBARA standard 2CDX does not pass beyond 60°C',()=>{const p=catalog.find(x=>x.manufacturer==='EBARA'&&x.model==='2CDX 120/206');assert.equal(p.maxTempC,60);const r=E.evaluate(p,S({q:9,h:35,temp:70}));assert.ok(r.fail.some(x=>x.includes('Liquid temperature')))});
+
+test('pump type filter groups actual source family variants without inventing types',()=>{
+ assert.equal(E.pumpType(pump),'End-suction centrifugal');
+ assert.equal(E.pumpType({family:'End suction close-coupled'}),'End-suction centrifugal');
+ assert.equal(E.pumpType({family:'Radially split, multi-stage, vertical, in-line casing diffuser'}),'Vertical multistage');
+ assert.equal(E.pumpType({family:'Submersible turbine'}),'Submersible turbine');
+ assert.equal(E.pumpType({}),'Unspecified type');
+ const r=E.filterCatalog(catalog,{brand:'pedrollo',type:'End-suction centrifugal'});
+ assert.equal(r.eligible.length,42);assert.ok(r.eligible.every(p=>p.manufacturer==='Pedrollo'));
+});
+test('strict purchase budget excludes unknown and over-budget records',()=>{
+ const rows=[{manufacturer:'A',family:'In-line',price:300},{manufacturer:'A',family:'In-line',price:1200},{manufacturer:'A',family:'In-line'},{manufacturer:'B',family:'In-line',price:100}];
+ const r=E.filterCatalog(rows,{brand:'A',type:'In-line centrifugal',budget:1000});
+ assert.equal(r.eligible.length,1);assert.equal(r.eligible[0].price,300);assert.equal(r.unknown,1);assert.equal(r.over,1);
+ const u=E.filterCatalog(rows,{brand:'A',budget:1000,includeUnknown:true});
+ assert.equal(u.eligible.length,2);assert.ok(u.eligible.some(p=>!E.knownPrice(p)));assert.ok(u.eligible.every(p=>!E.knownPrice(p)||p.price<=1000));
+});
+test('bundled records contain no documented purchase prices and no prices are inferred',()=>{
+ const all=E.filterCatalog(catalog);assert.equal(all.eligible.length,28059);assert.equal(all.priced,0);
+ assert.equal(E.filterCatalog(catalog,{budget:5000}).eligible.length,0);
+ assert.equal(E.filterCatalog(catalog,{budget:5000,includeUnknown:true}).eligible.length,28059);
+ assert.throws(()=>E.filterCatalog(catalog,{budget:-1}));
+ assert.throws(()=>E.validateCatalog({...pump,price:-2}));
+});
+test('Cascade filter respects brand, family and missing prices',()=>{
+ assert.ok(E.cascadeFilterAllowed({brand:'Cascade Pump',type:E.CASCADE_TYPE}));
+ assert.ok(!E.cascadeFilterAllowed({brand:'Pedrollo'}));
+ assert.ok(!E.cascadeFilterAllowed({type:'End-suction centrifugal'}));
+ assert.ok(!E.cascadeFilterAllowed({budget:5000}));
+ assert.ok(E.cascadeFilterAllowed({budget:5000,includeUnknown:true}));
+});
