@@ -6,7 +6,7 @@ const S=over=>E.system({...base,...over});
 const pump=catalog.find(p=>p.model==='F4-40/200B');
 const bep=catalog.find(p=>p.kind==='bep');
 const emptyPipe={length:0,diameter:50,roughness:0,k:0};
-test('every bundled manufacturer or DOE record passes validation',()=>{assert.equal(catalog.length,28059);assert.equal(catalog.filter(p=>p.kind==='curve').length,71);assert.equal(catalog.filter(p=>p.graphRead).length,8);catalog.forEach(E.validateCatalog)});
+test('every bundled manufacturer or DOE record passes validation',()=>{assert.equal(catalog.length,28182);assert.equal(catalog.filter(p=>p.kind==='curve').length,194);assert.equal(catalog.filter(p=>p.graphRead).length,8);catalog.forEach(E.validateCatalog)});
 test('SI conversions',()=>{near(100*E.GPM_M3H,22.712470704);near(100*E.FT_M,30.48)});
 test('head interpolation exact and between tabulated points',()=>{near(E.interp(pump.curve,9,'h'),11);near(E.interp(pump.curve,10.5,'h'),10.7)});
 test('never extrapolates H-Q',()=>{assert.equal(E.interp(pump.curve,2,'h'),null);assert.equal(E.interp(pump.curve,22,'h'),null)});
@@ -64,19 +64,19 @@ test('pump type filter groups actual source family variants without inventing ty
  assert.equal(E.pumpType({family:'Submersible turbine'}),'Submersible turbine');
  assert.equal(E.pumpType({}),'Unspecified type');
  const r=E.filterCatalog(catalog,{brand:'pedrollo',type:'End-suction centrifugal'});
- assert.equal(r.eligible.length,42);assert.ok(r.eligible.every(p=>p.manufacturer==='Pedrollo'));
+ assert.equal(r.eligible.length,111);assert.ok(r.eligible.every(p=>p.manufacturer==='Pedrollo'));
 });
 test('strict purchase budget excludes unknown and over-budget records',()=>{
- const rows=[{manufacturer:'A',family:'In-line',price:300},{manufacturer:'A',family:'In-line',price:1200},{manufacturer:'A',family:'In-line'},{manufacturer:'B',family:'In-line',price:100}];
+ const rows=[fixturePrice('A',300),fixturePrice('A',1200),{manufacturer:'A',family:'In-line',price:1},fixturePrice('B',100)];
  const r=E.filterCatalog(rows,{brand:'A',type:'In-line centrifugal',budget:1000});
- assert.equal(r.eligible.length,1);assert.equal(r.eligible[0].price,300);assert.equal(r.unknown,1);assert.equal(r.over,1);
+ assert.equal(r.eligible.length,1);assert.equal(E.purchasePrice(r.eligible[0]),300);assert.equal(r.unknown,1);assert.equal(r.over,1);
  const u=E.filterCatalog(rows,{brand:'A',budget:1000,includeUnknown:true});
- assert.equal(u.eligible.length,2);assert.ok(u.eligible.some(p=>!E.knownPrice(p)));assert.ok(u.eligible.every(p=>!E.knownPrice(p)||p.price<=1000));
+ assert.equal(u.eligible.length,2);assert.ok(u.eligible.some(p=>!E.knownPrice(p)));assert.ok(u.eligible.every(p=>!E.knownPrice(p)||E.purchasePrice(p)<=1000));
 });
 test('bundled records contain no documented purchase prices and no prices are inferred',()=>{
- const all=E.filterCatalog(catalog);assert.equal(all.eligible.length,28059);assert.equal(all.priced,0);
+ const all=E.filterCatalog(catalog);assert.equal(all.eligible.length,28182);assert.equal(all.priced,0);
  assert.equal(E.filterCatalog(catalog,{budget:5000}).eligible.length,0);
- assert.equal(E.filterCatalog(catalog,{budget:5000,includeUnknown:true}).eligible.length,28059);
+ assert.equal(E.filterCatalog(catalog,{budget:5000,includeUnknown:true}).eligible.length,28182);
  assert.throws(()=>E.filterCatalog(catalog,{budget:-1}));
  assert.throws(()=>E.validateCatalog({...pump,price:-2}));
 });
@@ -130,4 +130,42 @@ test('manufacturer images only match documented curve product series, not arbitr
  assert.equal(P.pumpSeriesImage({...pump,model:'F4-INOX'}),null);
  assert.equal(P.pumpSeriesImage({kind:'curve',manufacturer:'Other',model:'F4-40/200B'}),null);
  assert.equal(P.pumpSeriesImage({kind:'curve',manufacturer:'Cascade Pump',model:'20MF-CD4'}),null);
+});
+
+function fixturePrice(manufacturer,amount,more={}){
+ const partNumber='TEST PART';return {manufacturer,partNumber,family:'In-line',offers:[{manufacturer,partNumber,seller:'TEST SELLER',url:'https://example.invalid/offer',retrieved:'2026-12-31',kind:'published',amount,currency:'USD',condition:'new',availability:'in-stock',scope:'pump-and-motor',includedEquipment:'Test motor and pump',configurationMatch:'verified',matchEvidence:'TEST FIXTURE ONLY',reuse:'local-only',...more}]};
+}
+test('unconfirmed prices cannot pass a USD budget',()=>{
+ for(const x of [{configurationMatch:'unverified'},{kind:'estimate'},{currency:'COP'},{condition:'unknown'},{availability:'out-of-stock'},{scope:'bare-pump'}])assert.equal(E.purchasePrice(fixturePrice('A',500,x)),null);
+ assert.equal(E.purchasePrice({price:1}),null);
+ assert.throws(()=>E.purchasePrice(fixturePrice('A',500,{partNumber:'WRONG'})));
+});
+test('multiple exact offers use lowest eligible published new complete USD offer',()=>{
+ const p=fixturePrice('A',500);p.offers.push({...p.offers[0],seller:'SECOND',amount:400});p.offers.push({...p.offers[0],seller:'THIRD',amount:10,condition:'used'});
+ assert.equal(E.purchasePrice(p),400);
+});
+test('same configuration from different document URLs deduplicates while phase and trims stay distinct',()=>{
+ const more={...pump,source:'https://example.invalid/other'};
+ assert.equal(E.mergeCatalog([pump],[more]).length,1);
+ assert.equal(E.mergeCatalog([pump],[{...more,phase:1},{...more,impellerMm:123}]).length,3);
+});
+test('updated seller price supersedes prior observation; other seller remains',()=>{
+ const CI=require('./catalog-integrity'),p=fixturePrice('A',500),x=p.offers[0],r=CI.mergeOffers([x],[{...x,amount:600,retrieved:'2027-01-01'},{...x,seller:'SECOND',amount:450}]);
+ assert.equal(r.length,2);assert.equal(r.find(v=>v.seller===x.seller).amount,600);
+});
+test('generated curves have explicit provenance and no inferred missing efficiency or NPSH',()=>{
+ const {EXTRA_CURVES,UNMATCHED_OFFERS}=require('./generated-data');
+ assert.equal(EXTRA_CURVES.length,123);assert.equal(UNMATCHED_OFFERS.length,33);
+ for(const p of EXTRA_CURVES){assert.equal(p.provenance.method,'numerical-table');assert.ok(p.curve.every(q=>q.eff==null&&q.shaftKw==null&&q.npsh==null));}
+ const f=EXTRA_CURVES.find(p=>p.model==='F 32/200C');assert.equal(f.motorKw,4);near(E.interp(f.curve,6,'h'),44);near(E.interp(f.curve,27,'h'),31.5);assert.equal(f.shutoffH,46);
+ const c=EXTRA_CURVES.find(p=>p.model==='4CR 80');near(E.interp(c.curve,3,'h'),28.5);near(E.interp(c.curve,3.6,'h'),22.5);
+ assert.ok(UNMATCHED_OFFERS.every(o=>o.configurationMatch==='unverified'));
+ assert.equal(E.mergeCatalog(catalog,[]).length,catalog.length);
+});
+test('submersible configuration cannot imply surface installation compatibility',()=>{
+ const p=catalog.find(p=>p.model==='6SR 70G/75');let r=E.evaluate(p,S({q:12,h:105,voltage:380}));assert.ok(r.unknown.some(x=>x.includes('Submersible installation')));assert.notEqual(r.status,'checked');
+});
+test('invalid provenance and graph extraction without approximate flag rejected',()=>{
+ const p={...pump,graphRead:false,provenance:{method:'graph-digitized',url:pump.source,retrieved:'2026-12-31',location:'test',reuse:'local-only'}};
+ assert.throws(()=>E.validateCatalog(p));assert.throws(()=>E.validateCatalog({...p,graphRead:true,provenance:{...p.provenance,retrieved:'2026-02-30'}}));
 });

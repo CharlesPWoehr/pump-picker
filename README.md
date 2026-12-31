@@ -28,7 +28,7 @@ The main card shows eight design-duty metrics, with pump efficiency distinct fro
 
 ## Database filters
 
-The main workspace filters the local catalog before hydraulic screening by multi-select source pump family and brand checkboxes, and optional maximum purchase price in USD. End-suction variants share one broad category; other supplier-defined families retain their source labels. Selections are OR within each checkbox group and AND across groups; leaving a group unchecked includes every value. Brand labels are matched case-insensitively rather than guessing parent companies. Filter counts are catalog records, not necessarily unique saleable pumps. A selected budget is strict by default; records without documented nonnegative numeric `price` are excluded. The built-in DOE and manufacturer catalogs have no purchase prices. Check **Include unpriced pumps when using a budget** to see those candidates with an explicit budget-unverified warning. No prices are inferred from efficiency, size, or operating cost. Imported manufacturer JSON may include a documented pump-only USD price in `price`; confirm the actual quotation, installation cost, and availability separately. The live Cascade lookup respects the selected brand and pump family and cannot verify a purchase budget without a manufacturer price.
+The main workspace filters the local catalog before hydraulic screening by multi-select source pump family and brand checkboxes, and optional maximum purchase price in USD. End-suction variants share one broad category; other supplier-defined families retain their source labels. Selections are OR within each checkbox group and AND across groups; leaving a group unchecked includes every value. Brand labels are matched case-insensitively rather than guessing parent companies. Filter counts are catalog records, not necessarily unique saleable pumps. A selected budget is strict by default; records without a verified-match published new complete-pump USD offer are excluded. The built-in catalog contains separate source-listed pricing observations, but none is a verified exact hydraulic match eligible for the USD budget. See [DATA-SOURCES.md](DATA-SOURCES.md). Check **Include unpriced pumps when using a budget** to see those candidates with an explicit budget-unverified warning. No prices are inferred from efficiency, size, or operating cost. Imported manufacturer JSON may contain evidence-backed `offers` with exact manufacturer part identity; raw legacy `price` is unverified and cannot satisfy the strict budget. Confirm actual quotation, regional configuration, delivery and installation separately. The live Cascade lookup respects the selected brand and pump family and cannot verify a purchase budget without a manufacturer price.
 
 ## Engineering model
 
@@ -44,6 +44,8 @@ All internal quantities use SI (flow m³/h, length/head m, pressure kPa absolute
 - Curves are treated as fixed published configurations. The engine does not infer trim, affinity scaling, regulatory compliance, chemical compatibility, solids/multiphase behavior, transient operation, positive displacement operation, or parallel/series arrangements.
 
 ### Data sources
+
+The December 31 expanded snapshot adds 123 numerical curves (194 detailed configurations total) and 33 separately stored distributor observations pending exact matches. Reproducible extraction scripts, source/reuse findings, pricing refresh instructions and limitations are in [DATA-SOURCES.md](DATA-SOURCES.md).
 
 - [DOE CCMS General Pumps](https://www.regulations.doe.gov/certification-data/CCMS-4-Pumps_-_General_Pumps.html) — owner-supplied public CSV downloaded December 31, 2026. See `normalize-doe.mjs`. The website is normally updated periodically; refresh with a new export, not fabricated records.
 - [Pedrollo F4 60 Hz datasheet](https://www.pedrollo.com/wp-content/uploads/schede-tecniche/EN/F4_EN-datasheet_60Hz.pdf) — numerical data tables on pages 3–12, units verified against primary l/min columns. Eight graph-based records use approximate readings of NPSH and P2 plots on pages 3 and 5 (clearly labeled). Conservative screening allowances of 0.4 m NPSH and 8% shaft load are not guaranteed graph error bounds. Remaining curves do not contain NPSHr or efficiency if not transcribed.
@@ -69,7 +71,7 @@ JSON uses an array of records (or `{"pumps":[...]}`). Required for each curve co
 - `fluid: "clean-water" | "custom"`, `fluidName` (exact custom liquid designation), `referenceDensity` (kg/m³), `referenceViscosity` (cP), `maxViscosityCP`, `maxSolidsMm`
 - `minTempC, maxTempC, minAmbientC, maxAmbientC, casing, impeller, wettedMaterials` (semicolon/comma-separated declared materials), `maxGaugeBar, shutoffH`
 - `motorKw, motorEfficiency` (fraction), `peakShaftKw` (true max within supplied allowable range at reference density), `bepQ, porMinQ, porMaxQ, aorMinQ, aorMaxQ`
-- `price, annualMaintenance` (USD), `graphRead` boolean, `npshAllowanceM, powerAllowanceFraction` if applicable.
+- `partNumber, provenance, offers` (see [data update workflow](DATA-SOURCES.md)); legacy unverified `price` is not used for budget filtering; `annualMaintenance` (USD), `graphRead` boolean, `npshAllowanceM, powerAllowanceFraction` if applicable.
 
 The template downloadable from the UI is a field guide with no sample fake real pump, not an importable populated catalog.
 

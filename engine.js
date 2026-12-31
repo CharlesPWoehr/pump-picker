@@ -1,4 +1,5 @@
 /* PumpPicker engineering core. SI internally: m3/h, m, kPa absolute, Pa·s (converted from cP), kg/m3, kW. */
+const integrity=typeof module!=='undefined'?require('./catalog-integrity.js'):CI;
 const G=9.80665, GPM_M3H=0.22712470704, FT_M=0.3048;
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const positive=x=>finite(x)&&x>0;
@@ -76,11 +77,14 @@ function validSource(u){try{return ['https:','http:'].includes(new URL(u).protoc
 function validateCatalog(p){
  assert(p&&typeof p==='object'&&typeof p.manufacturer==='string'&&p.manufacturer.trim()&&typeof p.model==='string'&&p.model.trim()&&validSource(p.source),'Every catalog record needs manufacturer, model and HTTP(S) source link.');
  assert(p.kind==='bep'||p.kind==='curve','Record kind must be bep or curve.');
- if(p.price!=null)assert(knownPrice(p),'Price must be a nonnegative numeric USD amount.');
+ if(p.price!=null)assert(finite(p.price)&&p.price>=0,'Legacy price must be a nonnegative numeric USD amount; it is not confirmed.');
+ integrity.provenance(p);integrity.offers(p);
+ if(p.impellerMm!=null)assert(positive(p.impellerMm),'Invalid impeller diameter in mm.');
+ if(p.stages!=null)assert(Number.isInteger(p.stages)&&p.stages>0,'Invalid stage count.');
  if(p.kind==='bep'){assert(positive(p.bepQ)&&positive(p.bepH),'BEP flow/head must be positive.');return p}
  assert(Array.isArray(p.curve)&&p.curve.length>=2,'Curve requires at least two points.');
  assert(p.curve.every((v,i)=>finite(v.q)&&v.q>=0&&finite(v.h)&&v.h>=0&&(!i||v.q>p.curve[i-1].q)&&
-  (v.npsh==null||finite(v.npsh)&&v.npsh>=0)&&(v.shaftKw==null||positive(v.shaftKw))&&(v.eff==null||v.eff>0&&v.eff<=1)),'Curve rows must be increasing flow, nonnegative head/NPSH, positive shaft kW and fractional efficiency ≤1.');
+  (v.npsh==null||finite(v.npsh)&&v.npsh>=0)&&(v.shaftKw==null||positive(v.shaftKw))&&(v.eff==null||finite(v.eff)&&v.eff>0&&v.eff<=1)),'Curve rows must be increasing flow, nonnegative head/NPSH, positive shaft kW and fractional efficiency ≤1.');
  for(const key of ['motorKw','maxGaugeBar','bepQ','rpm','hz','referenceDensity','referenceViscosity','maxViscosityCP','motorEfficiency'])if(p[key]!=null)assert(positive(p[key]),'Invalid '+key);
  if(p.motorEfficiency!=null)assert(p.motorEfficiency<=1,'Motor efficiency must be based on fractional value ≤1.');
  for(const key of ['minTempC','maxTempC','minAmbientC','maxAmbientC','aorMinQ','aorMaxQ','porMinQ','porMaxQ','shutoffH','npshAllowanceM','powerAllowanceFraction','peakShaftKw','maxSolidsMm'])if(p[key]!=null)assert(finite(p[key]),'Invalid '+key);
@@ -100,6 +104,7 @@ function evaluate(p,s){
   if(Math.abs(dq)>s.bepWindow||Math.abs(dh)>s.bepWindow)return {p,status:'reject',fail:['Published BEP outside the selected proximity window (not proof of hydraulic infeasibility).'],unknown:[],pass:[],score:distance};
   return {p,status:'lead',score:distance,dq,dh,fail,pass,notes,unknown:['Only a certified best-efficiency point; no duty-point H–Q curve, NPSH, efficiency, power or allowable flow range.','Materials, temperature, pressure rating, electrical supply, actual availability and cost not established.']};
  }
+ if(p.dataConflict)fail.push('Conflicting values in source records for the same configuration; reconcile source editions before use.');
  const h=interp(p.curve,s.q,'h'),excess=h==null?null:(h/s.H-1)*100;
  if(h==null)fail.push('Requested flow is outside tabulated pump curve; no extrapolation.');
  else if(h<s.H-1e-8)fail.push('Insufficient head at required flow.');
@@ -147,11 +152,12 @@ function evaluate(p,s){
   if(roots.length===1&&roots[0].stable){notes.push('Estimated unthrottled operating point: '+roots[0].q.toFixed(2)+' m³/h.');if(roots[0].q<s.q*.99)fail.push('Unthrottled intersection below required flow.')}
   else unknown.push('No unique stable unthrottled intersection in the published curve; evaluate controls and operating range.');
  }else unknown.push('System curve and unthrottled operating point not established from a single duty point.');
+ if(p.installation==='submersible'){unknown.push('Submersible installation: verify minimum immersion, well or tank fit, motor cooling flow, maximum depth and permitted orientation.');notes.push('Submersible pump only; surface suction installation is not supported by this configuration.')}
  if(p.graphRead){unknown.push('NPSH and shaft power are approximate graph readings; confirm manufacturer digital curves.');notes.push('Screening uses added 0.4 m and 8% allowances for graph-reading uncertainty; these are not certified bounds.')}
  const mEff=positive(p.motorEfficiency)?p.motorEfficiency:s.motorEfficiency;
  if(!positive(p.motorEfficiency))unknown.push('Motor efficiency is an entered assumption; drive and other losses not included.');
  const electricKw=shaft==null?null:shaft/mEff,annual=electricKw==null?null:electricKw*s.hours*s.rate;
- const lifecycle=annual!=null&&finite(p.price)&&finite(p.annualMaintenance)&&finite(s.years)?p.price+(annual+p.annualMaintenance)*s.years:null;
+ const lifecycle=annual!=null&&knownPrice(p)&&finite(p.annualMaintenance)&&finite(s.years)?purchasePrice(p)+(annual+p.annualMaintenance)*s.years:null;
  if(lifecycle==null)unknown.push('Purchase, installation and maintenance costs unavailable (energy cost is not total ownership cost).');
  unknown.push('Confirm price, lead time, installation, minimum flow/start-up, transients, vibration, noise, site codes, certifications and vendor guarantee before purchase.');
  const hydraulicChecksIncomplete=unknown.some(x=>!x.startsWith('Purchase, installation')&&!x.startsWith('Confirm price,')&&!x.startsWith('Motor efficiency is'));
@@ -176,7 +182,9 @@ function pumpType(p){
  };
  return types[family.toLowerCase()]||family||'Unspecified type';
 }
-function knownPrice(p){return finite(p.price)&&p.price>=0}
+function purchaseOffer(p){return integrity.bestOffer(p)}
+function purchasePrice(p){return purchaseOffer(p)?.amount??null}
+function knownPrice(p){return purchasePrice(p)!=null}
 function filterCatalog(catalog,f={}){
  const budget=f.budget??null;
  assert(budget===null||finite(budget)&&budget>=0,'Enter a nonnegative purchase budget or leave it blank.');
@@ -184,7 +192,7 @@ function filterCatalog(catalog,f={}){
  const scope=catalog.filter(p=>(!types.size||types.has(pumpType(p)))&&(!brands.size||brands.has(p.manufacturer.trim().toLowerCase())));
  let eligible=[],unknown=0,over=0,priced=0;
  for(const p of scope){
-  if(knownPrice(p)){priced++;if(budget!==null&&p.price>budget){over++;continue}}
+  if(knownPrice(p)){priced++;if(budget!==null&&purchasePrice(p)>budget){over++;continue}}
   else{unknown++;if(budget!==null&&!f.includeUnknown)continue}
   eligible.push(p);
  }
@@ -237,6 +245,6 @@ function importCurves(t){
  const data=JSON.parse(t),r=Array.isArray(data)?data:data.pumps;assert(Array.isArray(r)&&r.length>0,'JSON must be a pump array or {pumps:[...]}');
  return {pumps:r.map(x=>validateCatalog({...x,...(x.kind==='curve'&&!x.sourceNote?{sourceNote:'User-provided curve; verify units, values and source.'}:{})})),skipped:0};
 }
-function recordKey(p){return [p.kind,p.manufacturer,p.model,p.rpm,p.mode,p.configuration,p.bepQ,p.bepH,p.impellerMm,p.basicModel,p.driver,p.controls,p.alternate,p.stages,p.pei,p.kind==='curve'?p.source:''].join('|')}
-function mergeCatalog(base,added){const map=new Map(base.map(p=>[recordKey(p),p]));for(const p of added)map.set(recordKey(p),p);return [...map.values()]}
-if(typeof module!=='undefined')module.exports={G,GPM_M3H,FT_M,pipeLoss,system,interp,intersections,validateCatalog,evaluate,rank,parseCSV,importDOE,importCurves,mergeCatalog,pumpType,knownPrice,filterCatalog,cascadeFilterAllowed,CASCADE_TYPE,CASCADE_BRAND};
+function recordKey(p){if(p.kind==='curve')return integrity.curveKey(p);return [p.kind,p.manufacturer,p.model,p.rpm,p.mode,p.configuration,p.bepQ,p.bepH,p.impellerMm,p.basicModel,p.driver,p.controls,p.alternate,p.stages,p.pei,p.kind==='curve'?p.source:''].join('|')}
+function mergeCatalog(base,added){const map=new Map(base.map(p=>[recordKey(p),p]));for(const p of added){const k=recordKey(p),old=map.get(k);map.set(k,old&&p.kind==='curve'?integrity.mergeCurve(old,p):p);}return [...map.values()]}
+if(typeof module!=='undefined')module.exports={G,GPM_M3H,FT_M,pipeLoss,system,interp,intersections,validateCatalog,evaluate,rank,parseCSV,importDOE,importCurves,mergeCatalog,pumpType,knownPrice,purchasePrice,purchaseOffer,filterCatalog,cascadeFilterAllowed,CASCADE_TYPE,CASCADE_BRAND};

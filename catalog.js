@@ -98,3 +98,6 @@ ebaraGroup('2CDX',10,[20,40,60,90,100,120,140,160,190,240,250],[
  ['120/206',1.5,false,[null,50.5,48.5,45,44,41.5,38.6,35.6,30]],['120/306',2.2,false,[null,60,58,54.5,53.5,51,48.5,45.5,41]],
  ['120/406',3,false,[null,73,70,66,64.5,62,59,56,51]],['200/406',3,false,[null,null,60,58,57,55.5,54,52.5,50,45,43.5]],
  ['200/406R',3,false,[null,null,53.5,51.5,51,49.5,47.5,46,43,37.9,36.5]],['200/506',4,false,[null,null,74,72,71,69.5,68,66,63.5,58.5,57.5]]]);
+// Additional validated numerical tables and separately tracked unmatched price observations.
+const extraData=typeof module!=='undefined'?require('./generated-data.js'):{EXTRA_CURVES,UNMATCHED_OFFERS};
+catalog.push(...extraData.EXTRA_CURVES);
