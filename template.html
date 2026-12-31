@@ -36,9 +36,9 @@
 <fieldset class="filter-group"><legend>Pump type <span id="type-selected" class="filter-selected"></span></legend><div class="filter-list" id="filter-type" role="group" aria-label="Pump types"></div></fieldset>
 <fieldset class="filter-group"><legend>Brand <span id="brand-selected" class="filter-selected"></span></legend><input id="filter-brand-search" type="search" aria-label="Search brands" placeholder="Search brands"><div class="filter-list brand-list" id="filter-brand" role="group" aria-label="Brands"></div><p id="brand-none" hidden>No matching brands.</p></fieldset>
 </div><p class="filter-hint filter-none">No boxes checked = all types or brands.</p>
-<div class="field"><label for="filter-budget">Max purchase budget <span class="optional">optional</span></label><div class="unitinput"><span class="currency">$</span><input id="filter-budget" type="number" min="0" step="any" placeholder="No limit"><span>USD</span></div></div>
-<label class="filter-checkbox" id="unknown-wrap"><input type="checkbox" id="filter-unknown"> Include unpriced pumps</label>
-<p class="filter-hint" id="filter-price-hint">Catalog prices not available.</p>
+<div class="field" id="budget-field" hidden><label for="filter-budget">Max purchase budget <span class="optional">optional</span></label><div class="unitinput"><span class="currency">$</span><input id="filter-budget" type="number" min="0" step="any" placeholder="No limit"><span>USD</span></div></div>
+<label class="filter-checkbox" id="unknown-wrap" hidden><input type="checkbox" id="filter-unknown"> Include unpriced pumps</label>
+<p class="filter-hint" id="filter-price-hint" hidden>Catalog prices not available.</p>
 <div class="filter-count" aria-live="polite" id="filter-count"></div>
 </aside></div>
 <div id="error" role="alert" hidden></div><button class="primary run" type="submit"><span>Find pumps</span><span aria-hidden="true">→</span></button></form></section>

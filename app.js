@@ -3,7 +3,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=(v,d=2)=>finite(v)?Number(v.toFixed(d)).toLocaleString('en-US',{maximumFractionDigits:d}):'Not known';
 const money=v=>finite(v)?v.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}):'Not known';
 const pct=v=>finite(v)?fmt(v,1)+'%':'Not known';
-let loaded=catalog.slice(), selected=0, last=null, mode='direct',dirty=false,qUnit='metric',hUnit='metric',cascadeNonce=0;
+let loaded=catalog.slice(), selected=0, last=null, mode='direct',dirty=false,qUnit='metric',hUnit='metric',cascadeNonce=0,hasBudgetOffers=false;
 function href(url,label='Source ↗'){return validSource(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':esc(label)}
 function val(id){return num($(id).value)}
 function opt(id){return $(id).value.trim()?val(id):null}
@@ -43,7 +43,7 @@ function syncSelectAll(id){
  return count===choices.length&&choices.length>0?'All selected':count?count+' selected':'Any';
 }
 function readFilters(){
- return {types:effectiveSelection('filter-type'),brands:effectiveSelection('filter-brand'),budget:opt('filter-budget'),includeUnknown:$('filter-unknown').checked};
+ return {types:effectiveSelection('filter-type'),brands:effectiveSelection('filter-brand'),budget:hasBudgetOffers?opt('filter-budget'):null,includeUnknown:hasBudgetOffers&&$('filter-unknown').checked};
 }
 function filterBrandList(){
  const q=$('filter-brand-search').value.trim().toLowerCase();
@@ -52,6 +52,10 @@ function filterBrandList(){
  $('brand-none').hidden=visible>0;
 }
 function refreshFilterOptions(){
+ hasBudgetOffers=loaded.some(knownPrice);
+ for(const id of ['budget-field','unknown-wrap','filter-price-hint'])$(id).hidden=!hasBudgetOffers;
+ $('filter-budget').disabled=!hasBudgetOffers;$('filter-unknown').disabled=!hasBudgetOffers;
+ if(!hasBudgetOffers){$('filter-budget').value='';$('filter-unknown').checked=false;}
  for(const [id,values] of [
   ['filter-type',[...new Set([...loaded.map(p=>pumpType(p)),CASCADE_TYPE])]],
   ['filter-brand',[...new Set([...loaded.map(p=>p.manufacturer.trim()),CASCADE_BRAND])]]
@@ -68,14 +72,14 @@ function refreshFilterPreview(){
   $('brand-selected').textContent=syncSelectAll('filter-brand');
   $('filter-count').classList.toggle('warn',!m.eligible.length);
   $('filter-count').innerHTML='<strong>'+m.eligible.length.toLocaleString()+' matching records</strong>'+(f.budget!=null?'<span>'+m.over.toLocaleString()+' over budget · '+m.unknown.toLocaleString()+' unpriced '+(f.includeUnknown?'included':'excluded')+'</span>':'');
-  $('filter-price-hint').textContent=m.priced===0?'Purchase prices unavailable in this catalog.':'Published exact-part offers; verify current availability.';
+  $('filter-price-hint').textContent=m.priced===0?'No verified prices match the selected types and brands.':'Published exact-part offers; verify current availability.';
   if((f.brands.includes(CASCADE_BRAND)||f.types.includes(CASCADE_TYPE))&&live)$('cascade-panel').open=true;
  }catch(e){$('filter-count').classList.add('warn');$('filter-count').textContent=e.message}
 }
 function filterDescription(f,m){
  if(!f.types.length&&!f.brands.length&&f.budget==null)return '';
  const group=(values,any)=>values.length?values.length>3?values.length+' selected':values.join(', '):any;
- return '<div class="filter-summary"><strong>Filters:</strong> '+[group(f.types,'All types'),group(f.brands,'All brands'),f.budget==null?'No budget limit':'Budget ≤ '+money(f.budget)+(f.includeUnknown?' (unpriced allowed)':' (known prices only)')].map(esc).join(' · ')+'<br>'+m.eligible.length.toLocaleString()+' of '+m.total.toLocaleString()+' local records searched.</div>';
+ return '<div class="filter-summary"><strong>Filters:</strong> '+[group(f.types,'All types'),group(f.brands,'All brands'),...(hasBudgetOffers?[f.budget==null?'No budget limit':'Budget ≤ '+money(f.budget)+(f.includeUnknown?' (unpriced allowed)':' (known prices only)')]:[])].map(esc).join(' · ')+'<br>'+m.eligible.length.toLocaleString()+' of '+m.total.toLocaleString()+' local records searched.</div>';
 }
 function updateCatalog(){
  const c=loaded.filter(p=>p.kind==='curve').length,b=loaded.length-c,g=loaded.filter(p=>p.graphRead).length;
