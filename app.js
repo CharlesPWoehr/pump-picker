@@ -31,14 +31,24 @@ function setExample(which){
  if(which==='custom'){last=null;render();return}run();
 }
 function changeUnits(id,old,neu,ratio){if(old===neu)return;let x=opt(id);if(x!==null&&finite(x))$(id).value=String(Number((old==='us'?x*ratio:x/ratio).toPrecision(9)))}
-const checkedValues=id=>[...$(id).querySelectorAll('input:checked')].map(el=>el.value);
+const filterChoices=id=>[...$(id).querySelectorAll('input[data-filter-choice]')];
+const checkedValues=id=>filterChoices(id).filter(el=>el.checked).map(el=>el.value);
+function effectiveSelection(id){
+ const choices=filterChoices(id),selected=checkedValues(id);
+ return selected.length===choices.length?[]:selected;
+}
+function syncSelectAll(id){
+ const all=$(id+'-all'),choices=filterChoices(id),count=choices.filter(el=>el.checked).length;
+ if(all){all.checked=choices.length>0&&count===choices.length;all.indeterminate=count>0&&count<choices.length;}
+ return count===choices.length&&choices.length>0?'All selected':count?count+' selected':'Any';
+}
 function readFilters(){
- return {types:checkedValues('filter-type'),brands:checkedValues('filter-brand'),budget:opt('filter-budget'),includeUnknown:$('filter-unknown').checked};
+ return {types:effectiveSelection('filter-type'),brands:effectiveSelection('filter-brand'),budget:opt('filter-budget'),includeUnknown:$('filter-unknown').checked};
 }
 function filterBrandList(){
  const q=$('filter-brand-search').value.trim().toLowerCase();
  let visible=0;
- $('filter-brand').querySelectorAll('label').forEach(label=>{label.hidden=!label.textContent.toLowerCase().includes(q);if(!label.hidden)visible++});
+ $('filter-brand').querySelectorAll('label:not(.select-all)').forEach(label=>{label.hidden=!label.textContent.toLowerCase().includes(q);if(!label.hidden)visible++});
  $('brand-none').hidden=visible>0;
 }
 function refreshFilterOptions(){
@@ -46,16 +56,16 @@ function refreshFilterOptions(){
   ['filter-type',[...new Set([...loaded.map(p=>pumpType(p)),CASCADE_TYPE])]],
   ['filter-brand',[...new Set([...loaded.map(p=>p.manufacturer.trim()),CASCADE_BRAND])]]
  ]){
-  const el=$(id),previous=new Set(checkedValues(id));
-  el.innerHTML=values.sort((a,b)=>a.localeCompare(b)).map((v,i)=>'<label class="check-option"><input type="checkbox" id="'+id+'-'+i+'" value="'+esc(v)+'" '+(previous.has(v)?'checked':'')+'><span>'+esc(v)+'</span></label>').join('');
+  const el=$(id),previous=new Set(checkedValues(id)),wasAll=filterChoices(id).length>0&&previous.size===filterChoices(id).length;
+  el.innerHTML='<label class="check-option select-all"><input type="checkbox" id="'+id+'-all" data-select-all="'+id+'"><span>Select All</span></label>'+values.sort((a,b)=>a.localeCompare(b)).map((v,i)=>'<label class="check-option"><input type="checkbox" data-filter-choice id="'+id+'-'+i+'" value="'+esc(v)+'" '+(wasAll||previous.has(v)?'checked':'')+'><span>'+esc(v)+'</span></label>').join('');
  }
  filterBrandList();refreshFilterPreview();
 }
 function refreshFilterPreview(){
  try{
   const f=readFilters(),m=filterCatalog(loaded,f),live=cascadeFilterAllowed(f);
-  $('type-selected').textContent=f.types.length?f.types.length+' selected':'Any';
-  $('brand-selected').textContent=f.brands.length?f.brands.length+' selected':'Any';
+  $('type-selected').textContent=syncSelectAll('filter-type');
+  $('brand-selected').textContent=syncSelectAll('filter-brand');
   $('filter-count').classList.toggle('warn',!m.eligible.length);
   $('filter-count').innerHTML='<strong>'+m.eligible.length.toLocaleString()+' matching records</strong>'+(f.budget!=null?'<span>'+m.over.toLocaleString()+' over budget · '+m.unknown.toLocaleString()+' unpriced '+(f.includeUnknown?'included':'excluded')+'</span>':'');
   $('filter-price-hint').textContent=m.priced===0?'Purchase prices unavailable in this catalog.':'Source-listed prices; verify quotes.';
@@ -166,7 +176,7 @@ async function importFile(file,type){
  catch(e){$('import-message').textContent='Import failed: '+e.message}
 }
 $('system-form').addEventListener('submit',e=>{e.preventDefault();run();if($('error').hidden)$('results-heading').scrollIntoView({behavior:'smooth',block:'start'})});
-$('system-form').addEventListener('input',e=>{if(e.target.id==='example'||e.target.id==='filter-brand-search')return;if(e.target.id.startsWith('filter-'))refreshFilterPreview();cascadeNonce++;$('cascade-results').innerHTML='';$('cascade-run').disabled=false;if(last&&!dirty){dirty=true;render()}});
+$('system-form').addEventListener('input',e=>{if(e.target.id==='example'||e.target.id==='filter-brand-search')return;if(e.target.dataset.selectAll)filterChoices(e.target.dataset.selectAll).forEach(el=>el.checked=e.target.checked);if(e.target.id.startsWith('filter-'))refreshFilterPreview();cascadeNonce++;$('cascade-results').innerHTML='';$('cascade-run').disabled=false;if(last&&!dirty){dirty=true;render()}});
 $('filter-brand-search').addEventListener('input',filterBrandList);
 $('reset-filters').addEventListener('click',()=>{for(const id of ['filter-brand','filter-type'])$(id).querySelectorAll('input').forEach(el=>el.checked=false);$('filter-brand-search').value='';$('filter-budget').value='';$('filter-unknown').checked=false;filterBrandList();refreshFilterPreview();run()});
 $('example').addEventListener('change',()=>setExample($('example').value));
