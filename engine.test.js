@@ -97,3 +97,27 @@ test('checkbox selections use OR within a group and AND across groups',()=>{
  assert.ok(E.cascadeFilterAllowed({brands:['Pedrollo','Cascade Pump'],types:['In-line centrifugal',E.CASCADE_TYPE]}));
  assert.ok(!E.cascadeFilterAllowed({brands:['Pedrollo','Cascade Pump'],types:['In-line centrifugal']}));
 });
+
+const P=require('./presentation');
+test('ranking reason describes the unchanged actual primary ranking',()=>{
+ const ranked=E.rank(catalog,S({})).candidates;
+ assert.match(P.rankReason(ranked,0,'energy'),/lowest modeled electricity cost/i);
+ assert.match(P.rankReason(ranked,1,'energy'),/Ranked #2.*not the highest/);
+ const synthetic=[{status:'conditional',excess:2,annual:200},{status:'conditional',excess:4,annual:100}];
+ assert.match(P.rankReason(synthetic,0,'head'),/least excess head/i);
+ const unknown=[{status:'conditional',excess:2,annual:null},{status:'conditional',excess:4,annual:null}];
+ assert.match(P.rankReason(unknown,0,'energy'),/preferred metric unavailable.*least excess head/i);
+});
+test('prediction requires a unique stable intersection and never uses design target as operating point',()=>{
+ assert.equal(P.predictedOperatingPoint({roots:[{q:12,stable:true}]},{mode:'direct',head:()=>10}),null);
+ assert.equal(P.predictedOperatingPoint({roots:[{q:11,stable:false}]},{mode:'pipe',head:()=>10}),null);
+ assert.equal(P.predictedOperatingPoint({roots:[{q:10,stable:true},{q:12,stable:false}]},{mode:'pipe',head:()=>10}),null);
+ assert.deepEqual(P.predictedOperatingPoint({roots:[{q:11,stable:true}]},{mode:'pipe',q:9,head:q=>2+q}),{q:11,h:13});
+});
+test('BEP proximity uses explicit manufacturer-sourced curve data only',()=>{
+ assert.equal(P.bepProximity(pump,9),null);
+ assert.equal(P.bepProximity(bep,9),null);
+ const documented={...pump,bepQ:10};
+ assert.deepEqual(P.bepProximity(documented,9),{flow:10,percent:90});
+ assert.equal(P.bepProximity({...documented,bepQ:1000},9),null);
+});
